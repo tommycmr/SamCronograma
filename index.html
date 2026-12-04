@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cronograma de Medicación - Sam</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        /* Estilos específicos para impresión / PDF */
+        @media print {
+            body {
+                background-color: #ffffff !important;
+                color: #000000 !important;
+                font-size: 11pt;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .print-only {
+                display: block !important;
+            }
+            .card-print {
+                box-shadow: none !important;
+                border: 1px solid #cbd5e1 !important;
+                break-inside: avoid;
+                margin-bottom: 10px !important;
+            }
+            .container-main {
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+            /* Asegurar que los colores de fondo suaves se impriman si es posible */
+            * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+        .checkbox-custom {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .dose-completed {
+            opacity: 0.72;
+            background-color: #f1f5f9;
+        }
+        .dose-completed .dose-title {
+            text-decoration: line-through;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-teal-100 selection:text-teal-900 pb-16">
+
+    <!-- Notificación flotante (Toast) -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none no-print">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm font-medium">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-teal-400"></i>
+            <span id="toast-msg">Progreso guardado</span>
+        </div>
+    </div>
+
+    <!-- Modal de confirmación para reiniciar -->
+    <div id="reset-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-100">
+            <div class="flex items-center gap-3 text-amber-600 mb-3">
+                <div class="p-2 bg-amber-50 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">¿Reiniciar planilla?</h3>
+            </div>
+            <p class="text-sm text-slate-600 mb-6">
+                Se restablecerán todas las casillas marcadas (dejando solo la toma inicial del Jueves 3/12 a las 23:00 hs) y los horarios volverán a 23:00 / 11:00 hs.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeResetModal()" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                    Cancelar
+                </button>
+                <button onclick="confirmReset()" class="px-4 py-2.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">
+                    Sí, reiniciar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Contenedor Principal -->
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 container-main">
+
+        <!-- Encabezado / Ficha del Paciente -->
+        <header class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 mb-6 card-print">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+                <div class="flex items-start sm:items-center gap-4">
+                    <div class="w-14 h-14 rounded-2xl bg-teal-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <i data-lucide="paw-print" class="w-8 h-8"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Plan de Medicación: Sam</h1>
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
+                                Veterinaria Biomas
+                            </span>
+                        </div>
+                        <p class="text-sm text-slate-500 mt-1">
+                            Caniche • Macho • 13 años • Receta: 02/12/2026 • Inicio: Jue 03/12/2026 (23:00 hs)
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción -->
+                <div class="flex flex-wrap items-center gap-2 no-print">
+                    <button onclick="window.print()" class="inline-flex items-center gap-2 px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                        <i data-lucide="printer" class="w-4 h-4"></i>
+                        <span>Imprimir / PDF</span>
+                    </button>
+                    <button onclick="openResetModal()" class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition cursor-pointer" title="Reiniciar marcas y horarios">
+                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Reiniciar</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Resumen de Medicamentos -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-5">
+                <!-- Medicamento 1 -->
+                <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-200/80 flex items-start gap-3.5">
+                    <div class="p-2 bg-sky-100 text-sky-700 rounded-xl shrink-0 mt-0.5">
+                        <i data-lucide="pill" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-bold text-slate-900 text-sm sm:text-base">Ocladerm / Apoquel 5,4 mg</h2>
+                        </div>
+                        <ul class="text-xs sm:text-sm text-slate-700 mt-1.5 space-y-1">
+                            <li><span class="font-semibold text-sky-800">Fase 1 (10 días):</span> 1 comp. cada 12 hs (20 tomas).</li>
+                            <li><span class="font-semibold text-sky-800">Fase 2 (Desde Dom 13/12 noche):</span> 1 comp. cada 24 hs.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Medicamento 2 -->
+                <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-start gap-3.5">
+                    <div class="p-2 bg-amber-100 text-amber-700 rounded-xl shrink-0 mt-0.5">
+                        <i data-lucide="tablets" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 class="font-bold text-slate-900 text-sm sm:text-base">Sinaler B</h2>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-200/70 text-amber-900">5 días</span>
+                        </div>
+                        <ul class="text-xs sm:text-sm text-slate-700 mt-1.5 space-y-1">
+                            <li><span class="font-semibold text-amber-800">Dosis:</span> 1/4 comprimido cada 24 hs (toma nocturna).</li>
+                            <li><span class="font-semibold text-amber-800">Duración:</span> Del Jue 3/12 al Lun 7/12 inclusive (5 tomas).</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Panel de Progreso y Ajuste de Horarios -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6 no-print">
+            <!-- Progreso General -->
+            <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                            <i data-lucide="activity" class="w-4 h-4 text-teal-600"></i>
+                            Progreso del Esquema Inicial (Días 1 a 12)
+                        </span>
+                        <span id="progress-percent" class="text-sm font-bold text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-lg">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden mb-4">
+                        <div id="progress-bar" class="bg-teal-600 h-3 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-center">
+                    <div class="p-2 rounded-xl bg-slate-50">
+                        <div class="text-xs text-slate-500 font-medium">Tomas Totales</div>
+                        <div id="stat-total" class="text-base sm:text-lg font-bold text-slate-900 mt-0.5">0 / 21</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-sky-50/60">
+                        <div class="text-xs text-sky-700 font-medium">Ocladerm (12h)</div>
+                        <div id="stat-ocladerm" class="text-base sm:text-lg font-bold text-sky-900 mt-0.5">0 / 20</div>
+                    </div>
+                    <div class="p-2 rounded-xl bg-amber-50/60">
+                        <div class="text-xs text-amber-700 font-medium">Sinaler B (5d)</div>
+                        <div id="stat-sinaler" class="text-base sm:text-lg font-bold text-amber-900 mt-0.5">0 / 5</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Herramienta de Ajuste de Horario -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2 mb-2">
+                        <i data-lucide="clock" class="w-4 h-4 text-teal-600"></i>
+                        Ajustar Horarios
+                    </h3>
+                    <p class="text-xs text-slate-500 leading-relaxed mb-3">
+                        Horario base actual: <strong id="current-schedule-label" class="text-slate-800">23:00 hs y 11:00 hs</strong>.
+                    </p>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div>
+                        <label for="schedule-mode" class="block text-xs font-medium text-slate-600 mb-1">Modo de horario:</label>
+                        <select id="schedule-mode" onchange="changeScheduleMode(this.value)" class="w-full text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500">
+                            <option value="fixed_23">Fijo: 23:00 hs (Noche) y 11:00 hs (Mañana)</option>
+                            <option value="gradual">Adelantar gradualmente (1h/día hasta 21:00 / 09:00)</option>
+                            <option value="fixed_22">Fijo: 22:00 hs (Noche) y 10:00 hs (Mañana)</option>
+                            <option value="fixed_21">Fijo: 21:00 hs (Noche) y 09:00 hs (Mañana)</option>
+                        </select>
+                    </div>
+                    <p id="schedule-hint" class="text-[11px] text-slate-500 italic">
+                        Mantiene exactamente 12 horas entre tomas desde el inicio.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recordatorios Importantes -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-5 mb-6 card-print">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-1.5">
+                <i data-lucide="info" class="w-4 h-4 text-teal-600"></i>
+                Indicaciones clave para Sam
+            </h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+                <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="text-amber-600 font-bold mt-0.5">1.</span>
+                    <p class="text-slate-700"><strong class="text-slate-900">Protección gástrica:</strong> Dar el <strong>1/4 de Sinaler B</strong> junto con comida o un premio a la noche para evitar acidez.</p>
+                </div>
+                <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="text-sky-600 font-bold mt-0.5">2.</span>
+                    <p class="text-slate-700"><strong class="text-slate-900">Dosis exacta:</strong> Verificar que la caja de Ocladerm / Apoquel sea de <strong>5,4 mg</strong> (comprimido entero).</p>
+                </div>
+                <div class="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                    <span class="text-teal-600 font-bold mt-0.5">3.</span>
+                    <p class="text-slate-700"><strong class="text-slate-900">Cambio a 24 hs:</strong> El <strong>Dom 13/12</strong> a la mañana es la última toma de 12 hs; a la noche inicia 1 vez por día.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Lista de Días (Cronograma) -->
+        <main id="schedule-container" class="space-y-4">
+            <!-- El contenido se genera dinámicamente mediante JavaScript -->
+        </main>
+
+        <!-- Pie de página -->
+        <footer class="mt-8 text-center text-xs text-slate-400 pb-6">
+            <p>Cronograma generado para Sam • Ante cualquier duda o síntoma inusual, consultar con Veterinaria Biomas.</p>
+        </footer>
+
+    </div>
+
+    <script>
+        /**
+         * Estructura de datos base del tratamiento de Sam.
+         * Día 1 comienza el Jueves 3 de diciembre de 2026 a las 23:00 hs.
+         */
+        const INITIAL_SCHEDULE_DATA = [
+            {
+                dayNumber: 1,
+                dateLabel: "Jueves 3 de Diciembre",
+                shortDate: "Jue 3/12",
+                phase: "Inicio del tratamiento",
+                badgeColor: "bg-teal-100 text-teal-800",
+                doses: [
+                    {
+                        id: "d1_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 23,
+                        ocladerm: true,
+                        sinaler: true,
+                        sinalerCount: "1/5",
+                        note: "Primera dosis administrada (Inicio)",
+                        defaultChecked: true
+                    }
+                ]
+            },
+            {
+                dayNumber: 2,
+                dateLabel: "Viernes 4 de Diciembre",
+                shortDate: "Vie 4/12",
+                phase: "Fase 1 (Cada 12 hs) + Sinaler B",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d2_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 11,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "Toma 2 de Ocladerm (solo Ocladerm)",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d2_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 22,
+                        ocladerm: true,
+                        sinaler: true,
+                        sinalerCount: "2/5",
+                        note: "Dar Sinaler B con alimento/premio",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 3,
+                dateLabel: "Sábado 5 de Diciembre",
+                shortDate: "Sáb 5/12",
+                phase: "Fase 1 (Cada 12 hs) + Sinaler B",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d3_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 10,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d3_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: true,
+                        sinalerCount: "3/5",
+                        note: "Dar Sinaler B con alimento/premio",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 4,
+                dateLabel: "Domingo 6 de Diciembre",
+                shortDate: "Dom 6/12",
+                phase: "Fase 1 (Cada 12 hs) + Sinaler B",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d4_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d4_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: true,
+                        sinalerCount: "4/5",
+                        note: "Dar Sinaler B con alimento/premio",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 5,
+                dateLabel: "Lunes 7 de Diciembre",
+                shortDate: "Lun 7/12",
+                phase: "Último día de Sinaler B",
+                badgeColor: "bg-amber-100 text-amber-800",
+                doses: [
+                    {
+                        id: "d5_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d5_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: true,
+                        sinalerCount: "5/5",
+                        note: "¡Última toma de Sinaler B! Luego se suspende.",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 6,
+                dateLabel: "Martes 8 de Diciembre",
+                shortDate: "Mar 8/12",
+                phase: "Solo Ocladerm (Cada 12 hs)",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d6_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d6_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "Ya no lleva Sinaler B",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 7,
+                dateLabel: "Miércoles 9 de Diciembre",
+                shortDate: "Mié 9/12",
+                phase: "Solo Ocladerm (Cada 12 hs)",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d7_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d7_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 8,
+                dateLabel: "Jueves 10 de Diciembre",
+                shortDate: "Jue 10/12",
+                phase: "Solo Ocladerm (Cada 12 hs)",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d8_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d8_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 9,
+                dateLabel: "Viernes 11 de Diciembre",
+                shortDate: "Vie 11/12",
+                phase: "Solo Ocladerm (Cada 12 hs)",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d9_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d9_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 10,
+                dateLabel: "Sábado 12 de Diciembre",
+                shortDate: "Sáb 12/12",
+                phase: "Solo Ocladerm (Cada 12 hs)",
+                badgeColor: "bg-sky-100 text-sky-800",
+                doses: [
+                    {
+                        id: "d10_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d10_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: 11,
+                dateLabel: "Domingo 13 de Diciembre",
+                shortDate: "Dom 13/12",
+                phase: "Transición a Mantenimiento (Cada 24 hs)",
+                badgeColor: "bg-indigo-100 text-indigo-800",
+                doses: [
+                    {
+                        id: "d11_morning",
+                        period: "Mañana",
+                        baseHour: 11,
+                        gradualHour: 9,
+                        ocladerm: true,
+                        sinaler: false,
+                        note: "Última toma del esquema de cada 12 hs (Toma 20/20)",
+                        defaultChecked: false
+                    },
+                    {
+                        id: "d11_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        isMaintenance: true,
+                        note: "Inicio Fase Mantenimiento: 1 comprimido cada 24 hs",
+                        defaultChecked: false
+                    }
+                ]
+            },
+            {
+                dayNumber: "12+",
+                dateLabel: "Desde Lunes 14 de Diciembre en adelante",
+                shortDate: "Lun 14/12+",
+                phase: "Mantenimiento Diario (Cada 24 hs)",
+                badgeColor: "bg-purple-100 text-purple-800",
+                doses: [
+                    {
+                        id: "d12_night",
+                        period: "Noche",
+                        baseHour: 23,
+                        gradualHour: 21,
+                        ocladerm: true,
+                        sinaler: false,
+                        isMaintenance: true,
+                        note: "Solo 1 toma diaria (no se da a la mañana) hasta control veterinario",
+                        defaultChecked: false
+                    }
+                ]
+            }
+        ];
+
+        const STORAGE_KEY = "sam_medication_schedule_v1";
+
+        // Estado de la aplicación
+        let appState = {
+            checkedDoses: {},
+            scheduleMode: "fixed_23" // 'fixed_23', 'gradual', 'fixed_22', 'fixed_21'
+        };
+
+        /**
+         * Inicializa el estado desde localStorage o configura los valores por defecto.
+         */
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    appState = JSON.parse(saved);
+                } else {
+                    // Marcar la toma 1 por defecto (Jueves 3/12 23:00 hs)
+                    INITIAL_SCHEDULE_DATA.forEach(day => {
+                        day.doses.forEach(dose => {
+                            if (dose.defaultChecked) {
+                                appState.checkedDoses[dose.id] = true;
+                            }
+                        });
+                    });
+                    saveState(false);
+                }
+            } catch (e) {
+                console.error("Error leyendo localStorage:", e);
+            }
+        }
+
+        /**
+         * Guarda el estado actual en localStorage y muestra notificación opcional.
+         */
+        function saveState(showNotification = true) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                if (showNotification) {
+                    showToast("Progreso guardado en este dispositivo");
+                }
+            } catch (e) {
+                console.error("Error guardando en localStorage:", e);
+            }
+        }
+
+        /**
+         * Formatea la hora según el modo seleccionado por el usuario.
+         */
+        function formatDoseTime(dose) {
+            let hour = dose.baseHour;
+            if (appState.scheduleMode === "gradual") {
+                hour = dose.gradualHour;
+            } else if (appState.scheduleMode === "fixed_22") {
+                hour = dose.period === "Noche" ? 22 : 10;
+            } else if (appState.scheduleMode === "fixed_21") {
+                hour = dose.period === "Noche" ? 21 : 9;
+            }
+            return `${String(hour).padStart(2, '0')}:00 hs`;
+        }
+
+        /**
+         * Cambia el modo de horario y vuelve a renderizar.
+         */
+        function changeScheduleMode(mode) {
+            appState.scheduleMode = mode;
+            saveState(true);
+            updateScheduleLabels();
+            renderSchedule();
+        }
+
+        /**
+         * Actualiza las etiquetas informativas del selector de horario.
+         */
+        function updateScheduleLabels() {
+            const select = document.getElementById("schedule-mode");
+            const label = document.getElementById("current-schedule-label");
+            const hint = document.getElementById("schedule-hint");
+
+            if (select) select.value = appState.scheduleMode;
+
+            if (appState.scheduleMode === "fixed_23") {
+                label.textContent = "23:00 hs y 11:00 hs";
+                hint.textContent = "Mantiene exactamente 12 horas entre tomas desde el inicio.";
+            } else if (appState.scheduleMode === "gradual") {
+                label.textContent = "Adelanto gradual (23h → 22h → 21h)";
+                hint.textContent = "Adelanta 1 hora por día hasta estabilizarse en 21:00 hs y 09:00 hs.";
+            } else if (appState.scheduleMode === "fixed_22") {
+                label.textContent = "22:00 hs y 10:00 hs";
+                hint.textContent = "Horario fijo adelantado 1 hora respecto al inicio.";
+            } else if (appState.scheduleMode === "fixed_21") {
+                label.textContent = "21:00 hs y 09:00 hs";
+                hint.textContent = "Horario fijo adelantado 2 horas respecto al inicio.";
+            }
+        }
+
+        /**
+         * Alterna el estado completado de una dosis.
+         */
+        function toggleDose(doseId) {
+            appState.checkedDoses[doseId] = !appState.checkedDoses[doseId];
+            saveState(true);
+            renderSchedule();
+            updateStats();
+        }
+
+        /**
+         * Actualiza las barras y contadores de progreso.
+         */
+        function updateStats() {
+            let totalDoses = 0;
+            let completedDoses = 0;
+
+            let totalOcladerm12h = 0;
+            let completedOcladerm12h = 0;
+
+            let totalSinaler = 0;
+            let completedSinaler = 0;
+
+            INITIAL_SCHEDULE_DATA.forEach(day => {
+                day.doses.forEach(dose => {
+                    const isChecked = !!appState.checkedDoses[dose.id];
+                    totalDoses++;
+                    if (isChecked) completedDoses++;
+
+                    if (dose.ocladerm && !dose.isMaintenance) {
+                        totalOcladerm12h++;
+                        if (isChecked) completedOcladerm12h++;
+                    }
+
+                    if (dose.sinaler) {
+                        totalSinaler++;
+                        if (isChecked) completedSinaler++;
+                    }
+                });
+            });
+
+            const percent = totalDoses > 0 ? Math.round((completedDoses / totalDoses) * 100) : 0;
+
+            document.getElementById("progress-percent").textContent = `${percent}%`;
+            document.getElementById("progress-bar").style.width = `${percent}%`;
+            document.getElementById("stat-total").textContent = `${completedDoses} / ${totalDoses}`;
+            document.getElementById("stat-ocladerm").textContent = `${completedOcladerm12h} / ${totalOcladerm12h}`;
+            document.getElementById("stat-sinaler").textContent = `${completedSinaler} / ${totalSinaler}`;
+        }
+
+        /**
+         * Renderiza todas las tarjetas de días y tomas en el DOM.
+         */
+        function renderSchedule() {
+            const container = document.getElementById("schedule-container");
+            container.innerHTML = "";
+
+            INITIAL_SCHEDULE_DATA.forEach(day => {
+                const allDayCompleted = day.doses.every(d => !!appState.checkedDoses[d.id]);
+
+                const card = document.createElement("div");
+                card.className = `bg-white rounded-2xl shadow-sm border transition-all card-print ${
+                    allDayCompleted ? "border-teal-200 bg-teal-50/10" : "border-slate-200/80"
+                }`;
+
+                // Cabecera del día
+                let headerHTML = `
+                    <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <span class="inline-flex items-center justify-center px-2.5 py-1 rounded-lg text-xs font-bold ${
+                                allDayCompleted ? "bg-teal-600 text-white" : "bg-slate-800 text-white"
+                            }">
+                                Día ${day.dayNumber}
+                            </span>
+                            <h3 class="font-bold text-slate-900 text-sm sm:text-base">${day.dateLabel}</h3>
+                        </div>
+                        <span class="text-xs font-semibold px-2.5 py-1 rounded-full ${day.badgeColor}">
+                            ${day.phase}
+                        </span>
+                    </div>
+                `;
+
+                // Lista de tomas del día
+                let dosesHTML = `<div class="divide-y divide-slate-100">`;
+
+                day.doses.forEach(dose => {
+                    const isChecked = !!appState.checkedDoses[dose.id];
+                    const timeStr = formatDoseTime(dose);
+                    const isNight = dose.period === "Noche";
+
+                    dosesHTML += `
+                        <div onclick="toggleDose('${dose.id}')" 
+                             class="p-4 sm:px-5 flex items-start sm:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/90 transition select-none ${isChecked ? 'dose-completed' : ''}">
+                            
+                            <div class="flex items-start sm:items-center gap-3.5 sm:gap-4">
+                                <!-- Checkbox interactivo -->
+                                <button type="button" aria-label="Marcar toma"
+                                    class="mt-0.5 sm:mt-0 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 checkbox-custom ${
+                                        isChecked 
+                                        ? "bg-teal-600 border-teal-600 text-white" 
+                                        : "border-slate-300 bg-white hover:border-teal-500"
+                                    }">
+                                    ${isChecked ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
+                                </button>
+
+                                <!-- Horario y Periodo -->
+                                <div class="min-w-[95px] sm:min-w-[115px]">
+                                    <div class="flex items-center gap-1.5 text-xs font-semibold ${isNight ? 'text-indigo-700' : 'text-amber-600'}">
+                                        <i data-lucide="${isNight ? 'moon' : 'sun'}" class="w-3.5 h-3.5"></i>
+                                        <span>${dose.period}</span>
+                                    </div>
+                                    <div class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">${timeStr}</div>
+                                </div>
+
+                                <!-- Medicamentos de la toma -->
+                                <div class="space-y-1.5">
+                                    <div class="flex flex-wrap items-center gap-2 dose-title">
+                                        ${dose.ocladerm ? `
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-sky-50 text-sky-900 border border-sky-200/80">
+                                                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                                                Ocladerm 5,4 mg (1 comp.)
+                                            </span>
+                                        ` : ''}
+                                        
+                                        ${dose.sinaler ? `
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs sm:text-sm font-semibold bg-amber-50 text-amber-900 border border-amber-200/80">
+                                                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                                Sinaler B (1/4 comp.) <span class="text-[11px] opacity-80">[${dose.sinalerCount}]</span>
+                                            </span>
+                                        ` : ''}
+                                    </div>
+                                    
+                                    ${dose.note ? `
+                                        <p class="text-xs text-slate-500 flex items-center gap-1">
+                                            <span>• ${dose.note}</span>
+                                        </p>
+                                    ` : ''}
+                                </div>
+                            </div>
+
+                            <!-- Estado visual derecho -->
+                            <div class="hidden sm:flex items-center shrink-0">
+                                <span class="text-xs font-semibold px-2.5 py-1 rounded-lg ${
+                                    isChecked 
+                                    ? "bg-teal-100/80 text-teal-800" 
+                                    : "bg-slate-100 text-slate-500"
+                                }">
+                                    ${isChecked ? "Administrada" : "Pendiente"}
+                                </span>
+                            </div>
+                        </div>
+                    `;
+                });
+
+                dosesHTML += `</div>`;
+                card.innerHTML = headerHTML + dosesHTML;
+                container.appendChild(card);
+            });
+
+            // Re-inicializar iconos de Lucide
+            lucide.createIcons();
+        }
+
+        /**
+         * Muestra notificación tipo toast temporal.
+         */
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById("toast");
+            const toastMsg = document.getElementById("toast-msg");
+            toastMsg.textContent = message;
+
+            toast.classList.remove("translate-y-20", "opacity-0");
+            toast.classList.add("translate-y-0", "opacity-100");
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove("translate-y-0", "opacity-100");
+                toast.classList.add("translate-y-20", "opacity-0");
+            }, 2200);
+        }
+
+        /**
+         * Control del Modal de Reinicio
+         */
+        function openResetModal() {
+            const modal = document.getElementById("reset-modal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+
+        function closeResetModal() {
+            const modal = document.getElementById("reset-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function confirmReset() {
+            localStorage.removeItem(STORAGE_KEY);
+            appState = {
+                checkedDoses: {},
+                scheduleMode: "fixed_23"
+            };
+            loadState();
+            updateScheduleLabels();
+            renderSchedule();
+            updateStats();
+            closeResetModal();
+            showToast("Cronograma restablecido");
+        }
+
+        // Inicialización al cargar la página
+        window.addEventListener("DOMContentLoaded", () => {
+            loadState();
+            updateScheduleLabels();
+            renderSchedule();
+            updateStats();
+        });
+    </script>
+</body>
+</html>
