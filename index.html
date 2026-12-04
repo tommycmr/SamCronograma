@@ -41,7 +41,6 @@
                 max-width: 100% !important;
                 padding: 0 !important;
             }
-            /* Asegurar que los colores de fondo suaves se impriman si es posible */
             * {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
@@ -51,7 +50,7 @@
             transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         }
         .dose-completed {
-            opacity: 0.72;
+            opacity: 0.78;
             background-color: #f1f5f9;
         }
         .dose-completed .dose-title {
@@ -80,13 +79,13 @@
                 <h3 class="text-lg font-bold text-slate-900">¿Reiniciar planilla?</h3>
             </div>
             <p class="text-sm text-slate-600 mb-6">
-                Se restablecerán todas las casillas marcadas (dejando solo la toma inicial del Jueves 3/12 a las 23:00 hs) y los horarios volverán a 23:00 / 11:00 hs.
+                Se restablecerán todas las casillas marcadas para todos los dispositivos (dejando solo la toma inicial del Jueves 3/12 a las 23:00 hs) y los horarios volverán a 23:00 / 11:00 hs.
             </p>
             <div class="flex justify-end gap-3">
-                <button onclick="closeResetModal()" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition">
+                <button onclick="closeResetModal()" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer">
                     Cancelar
                 </button>
-                <button onclick="confirmReset()" class="px-4 py-2.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">
+                <button onclick="confirmReset()" class="px-4 py-2.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">
                     Sí, reiniciar
                 </button>
             </div>
@@ -108,6 +107,10 @@
                             <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Plan de Medicación: Sam</h1>
                             <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200">
                                 Veterinaria Biomas
+                            </span>
+                            <span id="sync-badge" class="no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+                                <span id="sync-text">Conectando...</span>
                             </span>
                         </div>
                         <p class="text-sm text-slate-500 mt-1">
@@ -199,19 +202,25 @@
                 </div>
             </div>
 
-            <!-- Herramienta de Ajuste de Horario -->
+            <!-- Herramienta de Ajuste de Horario y Responsable -->
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 flex flex-col justify-between">
                 <div>
                     <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2 mb-2">
                         <i data-lucide="clock" class="w-4 h-4 text-teal-600"></i>
-                        Ajustar Horarios
+                        Horarios y Responsable
                     </h3>
                     <p class="text-xs text-slate-500 leading-relaxed mb-3">
-                        Horario base actual: <strong id="current-schedule-label" class="text-slate-800">23:00 hs y 11:00 hs</strong>.
+                        Horario base: <strong id="current-schedule-label" class="text-slate-800">23:00 hs y 11:00 hs</strong>.
                     </p>
                 </div>
 
                 <div class="space-y-2.5">
+                    <div>
+                        <label for="caretaker-name" class="block text-xs font-medium text-slate-600 mb-1">¿Quién marca la toma?</label>
+                        <input id="caretaker-name" type="text" oninput="updateCaretakerName(this.value)" placeholder="Ej: Hernesto, Federico, Laura..." value=""
+                            class="w-full text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+
                     <div>
                         <label for="schedule-mode" class="block text-xs font-medium text-slate-600 mb-1">Modo de horario:</label>
                         <select id="schedule-mode" onchange="changeScheduleMode(this.value)" class="w-full text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-teal-500">
@@ -262,11 +271,25 @@
 
     </div>
 
-    <script>
-        /**
-         * Estructura de datos base del tratamiento de Sam.
-         * Día 1 comienza el Jueves 3 de diciembre de 2026 a las 23:00 hs.
-         */
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+        import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyA2zwHGU9AeLFTlOcWNwBp1vbKEe8k2vNU",
+            authDomain: "cronograma-sam.firebaseapp.com",
+            databaseURL: "https://cronograma-sam-default-rtdb.firebaseio.com",
+            projectId: "cronograma-sam",
+            storageBucket: "cronograma-sam.firebasestorage.app",
+            messagingSenderId: "489603397122",
+            appId: "1:489603397122:web:eb65eb51b38ef82c86991b",
+            measurementId: "G-ZDFT5CD266"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const scheduleRef = ref(db, "sam_medication_schedule");
+
         const INITIAL_SCHEDULE_DATA = [
             {
                 dayNumber: 1,
@@ -284,7 +307,9 @@
                         sinaler: true,
                         sinalerCount: "1/5",
                         note: "Primera dosis administrada (Inicio)",
-                        defaultChecked: true
+                        defaultChecked: true,
+                        defaultBy: "Tomás",
+                        defaultAt: "03/12 23:00"
                     }
                 ]
             },
@@ -606,54 +631,111 @@
         ];
 
         const STORAGE_KEY = "sam_medication_schedule_v1";
+        const CARETAKER_KEY = "sam_caretaker_name_v1";
 
-        // Estado de la aplicación
-        let appState = {
-            checkedDoses: {},
-            scheduleMode: "fixed_23" // 'fixed_23', 'gradual', 'fixed_22', 'fixed_21'
-        };
+        function getDefaultState() {
+            const checkedDoses = {};
+            INITIAL_SCHEDULE_DATA.forEach(day => {
+                day.doses.forEach(dose => {
+                    if (dose.defaultChecked) {
+                        checkedDoses[dose.id] = {
+                            done: true,
+                            by: dose.defaultBy || "Familiar",
+                            at: dose.defaultAt || "03/12 23:00"
+                        };
+                    }
+                });
+            });
+            return {
+                checkedDoses,
+                scheduleMode: "fixed_23"
+            };
+        }
 
-        /**
-         * Inicializa el estado desde localStorage o configura los valores por defecto.
-         */
-        function loadState() {
+        let appState = getDefaultState();
+        let caretakerName = localStorage.getItem(CARETAKER_KEY) || "";
+
+        function isDoseChecked(doseId) {
+            const entry = appState.checkedDoses?.[doseId];
+            return entry === true || (typeof entry === "object" && entry !== null && !!entry.done);
+        }
+
+        function getDoseMeta(doseId) {
+            const entry = appState.checkedDoses?.[doseId];
+            if (typeof entry === "object" && entry !== null && entry.done) {
+                return { by: entry.by || "Familiar", at: entry.at || "" };
+            }
+            return null;
+        }
+
+        function setSyncBadge(status) {
+            const badge = document.getElementById("sync-badge");
+            const dot = document.getElementById("sync-dot");
+            const text = document.getElementById("sync-text");
+            if (!badge || !dot || !text) return;
+
+            if (status === "online") {
+                badge.className = "no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+                dot.className = "w-2 h-2 rounded-full bg-emerald-500";
+                text.textContent = "En vivo";
+            } else if (status === "error") {
+                badge.className = "no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200";
+                dot.className = "w-2 h-2 rounded-full bg-rose-500";
+                text.textContent = "Sin nube (local)";
+            } else {
+                badge.className = "no-print inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200";
+                dot.className = "w-2 h-2 rounded-full bg-amber-500";
+                text.textContent = "Conectando...";
+            }
+        }
+
+        function loadLocalFallback() {
             try {
                 const saved = localStorage.getItem(STORAGE_KEY);
                 if (saved) {
-                    appState = JSON.parse(saved);
+                    const parsed = JSON.parse(saved);
+                    appState = {
+                        checkedDoses: parsed.checkedDoses || {},
+                        scheduleMode: parsed.scheduleMode || "fixed_23"
+                    };
                 } else {
-                    // Marcar la toma 1 por defecto (Jueves 3/12 23:00 hs)
-                    INITIAL_SCHEDULE_DATA.forEach(day => {
-                        day.doses.forEach(dose => {
-                            if (dose.defaultChecked) {
-                                appState.checkedDoses[dose.id] = true;
-                            }
-                        });
-                    });
-                    saveState(false);
+                    appState = getDefaultState();
                 }
             } catch (e) {
                 console.error("Error leyendo localStorage:", e);
             }
         }
 
-        /**
-         * Guarda el estado actual en localStorage y muestra notificación opcional.
-         */
-        function saveState(showNotification = true) {
+        function persistState(showNotification = true) {
             try {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-                if (showNotification) {
-                    showToast("Progreso guardado en este dispositivo");
-                }
             } catch (e) {
                 console.error("Error guardando en localStorage:", e);
             }
+
+            set(scheduleRef, appState)
+                .then(() => {
+                    setSyncBadge("online");
+                    if (showNotification) {
+                        showToast("Guardado y sincronizado en vivo");
+                    }
+                })
+                .catch((err) => {
+                    console.error("Error en Firebase:", err);
+                    setSyncBadge("error");
+                    if (showNotification) {
+                        showToast("Guardado en este dispositivo");
+                    }
+                });
         }
 
-        /**
-         * Formatea la hora según el modo seleccionado por el usuario.
-         */
+        function updateCaretakerName(value) {
+            caretakerName = value;
+            try {
+                localStorage.setItem(CARETAKER_KEY, value.trim());
+            } catch (e) {}
+        }
+
         function formatDoseTime(dose) {
             let hour = dose.baseHour;
             if (appState.scheduleMode === "gradual") {
@@ -666,19 +748,13 @@
             return `${String(hour).padStart(2, '0')}:00 hs`;
         }
 
-        /**
-         * Cambia el modo de horario y vuelve a renderizar.
-         */
         function changeScheduleMode(mode) {
             appState.scheduleMode = mode;
-            saveState(true);
             updateScheduleLabels();
             renderSchedule();
+            persistState(true);
         }
 
-        /**
-         * Actualiza las etiquetas informativas del selector de horario.
-         */
         function updateScheduleLabels() {
             const select = document.getElementById("schedule-mode");
             const label = document.getElementById("current-schedule-label");
@@ -701,19 +777,29 @@
             }
         }
 
-        /**
-         * Alterna el estado completado de una dosis.
-         */
         function toggleDose(doseId) {
-            appState.checkedDoses[doseId] = !appState.checkedDoses[doseId];
-            saveState(true);
+            const currentlyChecked = isDoseChecked(doseId);
+            const updatedDoses = { ...(appState.checkedDoses || {}) };
+
+            if (!currentlyChecked) {
+                const now = new Date();
+                const stamp = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+                const who = (caretakerName || document.getElementById("caretaker-name")?.value || "").trim() || "Familiar";
+                updatedDoses[doseId] = {
+                    done: true,
+                    by: who,
+                    at: stamp
+                };
+            } else {
+                delete updatedDoses[doseId];
+            }
+
+            appState.checkedDoses = updatedDoses;
             renderSchedule();
             updateStats();
+            persistState(true);
         }
 
-        /**
-         * Actualiza las barras y contadores de progreso.
-         */
         function updateStats() {
             let totalDoses = 0;
             let completedDoses = 0;
@@ -726,18 +812,18 @@
 
             INITIAL_SCHEDULE_DATA.forEach(day => {
                 day.doses.forEach(dose => {
-                    const isChecked = !!appState.checkedDoses[dose.id];
+                    const checked = isDoseChecked(dose.id);
                     totalDoses++;
-                    if (isChecked) completedDoses++;
+                    if (checked) completedDoses++;
 
                     if (dose.ocladerm && !dose.isMaintenance) {
                         totalOcladerm12h++;
-                        if (isChecked) completedOcladerm12h++;
+                        if (checked) completedOcladerm12h++;
                     }
 
                     if (dose.sinaler) {
                         totalSinaler++;
-                        if (isChecked) completedSinaler++;
+                        if (checked) completedSinaler++;
                     }
                 });
             });
@@ -751,22 +837,18 @@
             document.getElementById("stat-sinaler").textContent = `${completedSinaler} / ${totalSinaler}`;
         }
 
-        /**
-         * Renderiza todas las tarjetas de días y tomas en el DOM.
-         */
         function renderSchedule() {
             const container = document.getElementById("schedule-container");
             container.innerHTML = "";
 
             INITIAL_SCHEDULE_DATA.forEach(day => {
-                const allDayCompleted = day.doses.every(d => !!appState.checkedDoses[d.id]);
+                const allDayCompleted = day.doses.every(d => isDoseChecked(d.id));
 
                 const card = document.createElement("div");
                 card.className = `bg-white rounded-2xl shadow-sm border transition-all card-print ${
                     allDayCompleted ? "border-teal-200 bg-teal-50/10" : "border-slate-200/80"
                 }`;
 
-                // Cabecera del día
                 let headerHTML = `
                     <div class="px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                         <div class="flex items-center gap-3">
@@ -783,30 +865,28 @@
                     </div>
                 `;
 
-                // Lista de tomas del día
                 let dosesHTML = `<div class="divide-y divide-slate-100">`;
 
                 day.doses.forEach(dose => {
-                    const isChecked = !!appState.checkedDoses[dose.id];
+                    const checked = isDoseChecked(dose.id);
+                    const meta = getDoseMeta(dose.id);
                     const timeStr = formatDoseTime(dose);
                     const isNight = dose.period === "Noche";
 
                     dosesHTML += `
                         <div onclick="toggleDose('${dose.id}')" 
-                             class="p-4 sm:px-5 flex items-start sm:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/90 transition select-none ${isChecked ? 'dose-completed' : ''}">
+                             class="p-4 sm:px-5 flex items-start sm:items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/90 transition select-none ${checked ? 'dose-completed' : ''}">
                             
                             <div class="flex items-start sm:items-center gap-3.5 sm:gap-4">
-                                <!-- Checkbox interactivo -->
                                 <button type="button" aria-label="Marcar toma"
                                     class="mt-0.5 sm:mt-0 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 checkbox-custom ${
-                                        isChecked 
+                                        checked 
                                         ? "bg-teal-600 border-teal-600 text-white" 
                                         : "border-slate-300 bg-white hover:border-teal-500"
                                     }">
-                                    ${isChecked ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
+                                    ${checked ? '<i data-lucide="check" class="w-4 h-4 stroke-[3]"></i>' : ''}
                                 </button>
 
-                                <!-- Horario y Periodo -->
                                 <div class="min-w-[95px] sm:min-w-[115px]">
                                     <div class="flex items-center gap-1.5 text-xs font-semibold ${isNight ? 'text-indigo-700' : 'text-amber-600'}">
                                         <i data-lucide="${isNight ? 'moon' : 'sun'}" class="w-3.5 h-3.5"></i>
@@ -815,7 +895,6 @@
                                     <div class="text-sm sm:text-base font-bold text-slate-900 mt-0.5">${timeStr}</div>
                                 </div>
 
-                                <!-- Medicamentos de la toma -->
                                 <div class="space-y-1.5">
                                     <div class="flex flex-wrap items-center gap-2 dose-title">
                                         ${dose.ocladerm ? `
@@ -838,17 +917,22 @@
                                             <span>• ${dose.note}</span>
                                         </p>
                                     ` : ''}
+
+                                    ${checked && meta ? `
+                                        <p class="text-xs font-medium text-teal-700 flex items-center gap-1">
+                                            <span>✓ Dado por <strong>${meta.by}</strong>${meta.at ? ` (${meta.at})` : ''}</span>
+                                        </p>
+                                    ` : ''}
                                 </div>
                             </div>
 
-                            <!-- Estado visual derecho -->
                             <div class="hidden sm:flex items-center shrink-0">
                                 <span class="text-xs font-semibold px-2.5 py-1 rounded-lg ${
-                                    isChecked 
+                                    checked 
                                     ? "bg-teal-100/80 text-teal-800" 
                                     : "bg-slate-100 text-slate-500"
                                 }">
-                                    ${isChecked ? "Administrada" : "Pendiente"}
+                                    ${checked ? "Administrada" : "Pendiente"}
                                 </span>
                             </div>
                         </div>
@@ -860,13 +944,9 @@
                 container.appendChild(card);
             });
 
-            // Re-inicializar iconos de Lucide
             lucide.createIcons();
         }
 
-        /**
-         * Muestra notificación tipo toast temporal.
-         */
         let toastTimeout;
         function showToast(message) {
             const toast = document.getElementById("toast");
@@ -883,9 +963,6 @@
             }, 2200);
         }
 
-        /**
-         * Control del Modal de Reinicio
-         */
         function openResetModal() {
             const modal = document.getElementById("reset-modal");
             modal.classList.remove("hidden");
@@ -900,24 +977,62 @@
 
         function confirmReset() {
             localStorage.removeItem(STORAGE_KEY);
-            appState = {
-                checkedDoses: {},
-                scheduleMode: "fixed_23"
-            };
-            loadState();
+            appState = getDefaultState();
             updateScheduleLabels();
             renderSchedule();
             updateStats();
             closeResetModal();
+            persistState(false);
             showToast("Cronograma restablecido");
         }
 
-        // Inicialización al cargar la página
-        window.addEventListener("DOMContentLoaded", () => {
-            loadState();
+        // Exponer funciones a los atributos inline HTML (onclick, onchange, oninput)
+        window.toggleDose = toggleDose;
+        window.changeScheduleMode = changeScheduleMode;
+        window.updateCaretakerName = updateCaretakerName;
+        window.openResetModal = openResetModal;
+        window.closeResetModal = closeResetModal;
+        window.confirmReset = confirmReset;
+
+        // Escuchar cambios en tiempo real desde Firebase Realtime Database
+        onValue(scheduleRef, (snapshot) => {
+            setSyncBadge("online");
+            const remoteData = snapshot.val();
+
+            if (remoteData) {
+                appState = {
+                    checkedDoses: remoteData.checkedDoses || {},
+                    scheduleMode: remoteData.scheduleMode || "fixed_23"
+                };
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+                } catch (e) {}
+            } else {
+                // Si la base está vacía, inicializa con el estado por defecto
+                appState = getDefaultState();
+                set(scheduleRef, appState).catch(() => {});
+            }
+
             updateScheduleLabels();
             renderSchedule();
             updateStats();
+        }, (error) => {
+            console.error("Firebase onValue error:", error);
+            setSyncBadge("error");
+            loadLocalFallback();
+            updateScheduleLabels();
+            renderSchedule();
+            updateStats();
+        });
+
+        window.addEventListener("DOMContentLoaded", () => {
+            const nameInput = document.getElementById("caretaker-name");
+            if (nameInput) nameInput.value = caretakerName;
+            loadLocalFallback();
+            updateScheduleLabels();
+            renderSchedule();
+            updateStats();
+            lucide.createIcons();
         });
     </script>
 </body>
